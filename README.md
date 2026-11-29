@@ -185,6 +185,20 @@ Two words were also removed from the word bank for this reason: *bow* no longer 
 
 Three worlds, one per term — the Forest, the Ocean, Deep Space — which change the colours and hold that term's weeks. Pip, the bird who greets the reader, is drawn in code rather than loaded as an image, so there's nothing to download and nothing borrowed from anyone else's app.
 
+### What stars are for
+
+Stars are never spent. A reader's total only goes up, and things open as it passes each mark, so nobody can lose anything by playing:
+
+- **Dress up Pip** — twelve things to wear (hats, glasses, a bow tie, a scarf, a medal), one of each kind at a time. The first, a ball cap, comes at 10 stars and the last, a gold medal, at 600.
+- **Animals move into the worlds** — five new animals per world, from a bunny at 5 stars to a star friend at 420. They appear in the picture at the top of the home screen.
+- **Sticker book** — one sticker per week, showing that week's pattern (`ai ay`, `kn wr gh`…). A reader earns it with **6 stars on that week's activities**, which is two very good rounds. Places for stickers not yet earned show how close the reader is.
+
+Anything a round unlocks gets a **New!** card on the score screen with a button straight to it, and the home screen says how many stars until the next surprise.
+
+To make something come sooner or later, change its number in `OUTFITS`, `CREATURES` or `STICKER_STARS` near the top of the script in `student.html`. The words on each sticker are in `STICKER_TEXT` beside them.
+
+Like stars, all of this is kept on the Chromebook. Unlocks come from the star total and stickers come from the rounds, so whatever a reader has earned on a machine shows up there. A backup merged on the progress page brings its stickers with it.
+
 ## Progress
 
 Open `progress.html` to see what students did. For each reader: rounds completed, overall accuracy, and — most usefully — **To work on**, everything they marked tricky or got wrong, counted by how often. That's your small-group list, built while you were busy with the class.

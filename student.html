@@ -273,6 +273,41 @@
   .tricky h3 { margin: 0 0 6px; font-size: 16px; }
   .tricky ul { margin: 0; padding-left: 20px; font-size: 19px; }
   .name-input { font: inherit; font-size: 19px; padding: 12px; border: 2px solid var(--line); border-radius: 12px; width: 100%; max-width: 320px; }
+
+  /* ---- what stars are for ----
+     Stars are never spent. The total only goes up, and things open as it
+     passes each mark: clothes for Pip, and new animals moving into the worlds.
+     Stickers are separate — one per week, for working on that week. */
+  .pip { overflow: visible; }            /* hats are allowed above the box */
+  .pip.big { width: 150px; height: 150px; }
+  #s-done, #s-wardrobe { padding-top: 40px; }   /* room for a tall hat at the top of the screen */
+  .treats { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 2px 0 0; }
+  .treats .stars-line { margin: 0 6px 0 0; }
+  .treat { padding: 8px 14px; font-size: 16px; }
+  .next-up { font-size: 15px; color: var(--soft); margin: 6px 0 0; }
+
+  .closet { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px,1fr)); gap: 10px; }
+  .outfit { padding: 16px 6px 10px; border-radius: 15px; display: flex; flex-direction: column;
+            align-items: center; gap: 4px; font-size: 14px; line-height: 1.2; }
+  .outfit .pip { width: 66px; height: 66px; }
+  .outfit.on { border-color: var(--deep); box-shadow: 0 4px 0 var(--deep); background: var(--glow); font-weight: 700; }
+  .outfit:disabled { filter: grayscale(1); }
+
+  .book { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px,1fr)); gap: 16px 12px; }
+  .slot { text-align: center; font-size: 14px; color: var(--soft); line-height: 1.3; }
+  .slot svg { display: block; width: 100%; max-width: 112px; height: auto; margin: 0 auto 4px; }
+  .slot.got svg { filter: drop-shadow(0 3px 3px rgba(43,39,36,.25)); }
+  .slot.got { color: var(--ink); font-weight: 700; }
+
+  .newthing { display: flex; align-items: center; gap: 14px; background: var(--card);
+              border: 3px solid var(--gold); border-radius: 16px; padding: 12px 14px; margin-top: 14px; }
+  .newthing .newpic { flex: none; width: 96px; }
+  .newthing .newpic svg { display: block; width: 96px; height: auto; border-radius: 12px; }
+  .newthing .newpic .pip { width: 84px; height: 84px; margin: 6px; }
+  .newthing p { margin: 0 0 8px; font-size: 18px; }
+  .newthing .newhead { font-weight: 800; color: #b8731a; margin: 0 0 2px; font-size: 15px;
+                       text-transform: uppercase; letter-spacing: .06em; }
+  .newthing .btn { padding: 8px 14px; font-size: 16px; }
 </style>
 </head>
 <body>
@@ -295,7 +330,12 @@
     <div id="pipHome"></div>
     <div class="bubble" id="homeMsg"></div>
   </div>
-  <p class="stars-line" id="homeStars"></p>
+  <div class="treats">
+    <p class="stars-line" id="homeStars"></p>
+    <button class="btn treat" id="toWardrobe">👕 Dress up Pip</button>
+    <button class="btn treat" id="toBook">📒 Sticker book</button>
+  </div>
+  <p class="next-up" id="homeNext"></p>
 
   <p class="sub" style="margin:18px 0 6px"><strong id="worldName"></strong></p>
   <div class="worlds" id="worldTabs"></div>
@@ -337,9 +377,30 @@
     <div class="big" id="scoreBig"></div>
     <div class="got-stars" id="gotStars"></div>
   </div>
+  <div id="newBox"></div>
+  <p class="next-up" id="doneNext" style="text-align:center"></p>
   <div id="trickyBox"></div>
   <button class="btn primary block" id="keepGoing">Keep going →</button>
   <button class="btn block" id="pickOther">Choose something else</button>
+</div>
+
+<!-- ===== PIP'S WARDROBE ===== -->
+<div class="screen hidden" id="s-wardrobe">
+  <div class="greet">
+    <div id="pipBig"></div>
+    <div class="bubble" id="wardMsg">Tap something for me to wear!</div>
+  </div>
+  <div id="closet"></div>
+  <button class="btn primary block" id="wardBack" style="margin-top:22px">← Back</button>
+</div>
+
+<!-- ===== STICKER BOOK ===== -->
+<div class="screen hidden" id="s-book">
+  <h1>📒 <span id="bookTitle">Sticker book</span></h1>
+  <p class="sub" id="bookSub"></p>
+  <div class="worlds" id="bookTabs"></div>
+  <div class="book" id="bookPage"></div>
+  <button class="btn primary block" id="bookBack" style="margin-top:22px">← Back</button>
 </div>
 
 <div class="ground" id="ground" aria-hidden="true"></div>
@@ -412,6 +473,61 @@
     3: { css:"w-space",  name:"Deep Space 🚀", short:"Deep Space", term:3 }
   };
 
+  /* ---------- what stars unlock ----------
+     Stars are never spent: a child's total only goes up, and each thing below
+     opens once the total reaches its number ("at"). Nothing is ever taken
+     back, so there is no way to lose anything by playing.
+
+     To make something come sooner or later, change its number. The list
+     doesn't need to stay in order — the app sorts it. A round is worth 0 to 3
+     stars, so 5 stars is about two good rounds. */
+  var OUTFITS = [
+    { id:"cap",     slot:"head", name:"a ball cap",     at:10  },
+    { id:"glasses", slot:"face", name:"round glasses",  at:30  },
+    { id:"party",   slot:"head", name:"a party hat",    at:50  },
+    { id:"bow",     slot:"neck", name:"a bow tie",      at:90  },
+    { id:"toque",   slot:"head", name:"a toque",        at:120 },
+    { id:"flowers", slot:"head", name:"a flower crown", at:180 },
+    { id:"shades",  slot:"face", name:"sunglasses",     at:200 },
+    { id:"wizard",  slot:"head", name:"a wizard hat",   at:300 },
+    { id:"scarf",   slot:"neck", name:"a scarf",        at:330 },
+    { id:"tophat",  slot:"head", name:"a top hat",      at:450 },
+    { id:"crown",   slot:"head", name:"a crown",        at:500 },
+    { id:"medal",   slot:"neck", name:"a gold medal",   at:600 }
+  ];
+  var CREATURES = [
+    { id:"bunny",     world:1, name:"A bunny",      at:5   },
+    { id:"jelly",     world:2, name:"A jellyfish",  at:15  },
+    { id:"alien",     world:3, name:"A little alien", at:20 },
+    { id:"hedgehog",  world:1, name:"A hedgehog",   at:40  },
+    { id:"octopus",   world:2, name:"An octopus",   at:60  },
+    { id:"astronaut", world:3, name:"An astronaut", at:75  },
+    { id:"deer",      world:1, name:"A deer",       at:105 },
+    { id:"seahorse",  world:2, name:"A seahorse",   at:140 },
+    { id:"moon",      world:3, name:"A sleepy moon", at:160 },
+    { id:"snail",     world:1, name:"A snail",      at:225 },
+    { id:"puffer",    world:2, name:"A pufferfish", at:250 },
+    { id:"rover",     world:3, name:"A moon rover", at:275 },
+    { id:"bluebird",  world:1, name:"A bluebird",   at:360 },
+    { id:"dolphin",   world:2, name:"A dolphin",    at:390 },
+    { id:"starpal",   world:3, name:"A star friend", at:420 }
+  ];
+
+  /* A sticker for each week, earned by getting this many stars on that week's
+     activities — two very good rounds, or three good ones. */
+  var STICKER_STARS = 6;
+  /* What each week's sticker says. A | starts a new line. */
+  var STICKER_TEXT = {
+    1:"Hello|Grade 3", 2:"a e i|o u", 3:"ai|ay", 4:"ee|ea", 5:"oa|ow", 6:"oo",
+    7:"ar|or", 8:"er ir|ur", 9:"oi|oy", 10:"ou|ow", 11:"-le", 12:"Review|★",
+    13:"c|g", 14:"Term 1|★", 15:"spl spr|str", 16:"scr squ|thr", 17:"kn wr|gh",
+    18:"mb|gn", 19:"o·pen", 20:"split|it", 21:"their|there|they're",
+    22:"to too|two", 23:"rain +|bow", 24:"-s -es|-ies", 25:"Review|★",
+    26:"Term 2|★", 27:"ei ey|ui", 28:"schwa", 29:"c g|review", 30:"can't|it's",
+    31:"chunk|it!", 32:"word|roots", 33:"tricky|words", 34:"Review|★",
+    35:"Word|work", 36:"Grade 3|done!"
+  };
+
   /* state.level is set from the reader's saved level when they're picked.
      It is never shown on screen — a child doesn't need to be told which
      pile they're in. It only decides which words come up. */
@@ -423,7 +539,9 @@
   // ---------- mascot ----------
   /* Pip — drawn here in shapes, so there's no image file and nothing to load.
      mood: "hi" | "cheer" | "think" */
-  function pip(mood) {
+  function pip(mood, wear, cls) {
+    if (wear === undefined) wear = worn();
+    wear = wear || {};
     var eyes = mood === "cheer"
       ? '<path d="M32 40 q6 -7 12 0" stroke="#2b2724" stroke-width="3.5" fill="none" stroke-linecap="round"/>' +
         '<path d="M56 40 q6 -7 12 0" stroke="#2b2724" stroke-width="3.5" fill="none" stroke-linecap="round"/>'
@@ -433,7 +551,7 @@
     var mouth = mood === "think"
       ? '<path d="M44 66 q6 4 12 0" stroke="#2b2724" stroke-width="3" fill="none" stroke-linecap="round"/>'
       : '';
-    return '<svg class="pip" viewBox="0 0 100 100" aria-hidden="true">' +
+    return '<svg class="pip' + (cls ? " " + cls : "") + '" viewBox="0 0 100 100" aria-hidden="true">' +
       '<ellipse class="body" cx="50" cy="52" rx="34" ry="36"/>' +
       '<ellipse class="belly" cx="50" cy="62" rx="21" ry="22"/>' +
       '<ellipse class="body" cx="17" cy="54" rx="8" ry="14"/>' +
@@ -442,24 +560,93 @@
       '<polygon class="beak" points="50,50 44,57 56,57"/>' + mouth +
       '<ellipse class="beak" cx="40" cy="90" rx="7" ry="4"/>' +
       '<ellipse class="beak" cx="60" cy="90" rx="7" ry="4"/>' +
-      pipKit() +
+      (wear.neck ? WEAR_ART[wear.neck] : "") +
+      (wear.face ? WEAR_ART[wear.face] : "") +
+      (wear.head ? WEAR_ART[wear.head] : "") +
+      pipKit(!!wear.head) +
       '</svg>';
   }
 
   /* Pip dresses for the world he's in — a leaf in the forest, a diving bubble
-     in the ocean, a helmet in space. Same bird, three places. */
-  function pipKit() {
+     in the ocean, a helmet in space. Same bird, three places. A hat takes the
+     leaf's place, and makes the bubble grow to fit over it. */
+  function pipKit(hat) {
+    var cy = hat ? 40 : 46, r = hat ? 50 : 40;
+    var ring = '<circle cx="50" cy="' + cy + '" r="' + r + '"';
     if (state.world === 2)
-      return '<circle cx="50" cy="46" r="40" fill="#bfeefc" opacity=".3"/>' +
-             '<circle cx="50" cy="46" r="40" fill="none" stroke="#8fd8ef" stroke-width="3"/>' +
-             '<circle cx="70" cy="22" r="4" fill="#fff" opacity=".8"/>';
+      return ring + ' fill="#bfeefc" opacity=".3"/>' +
+             ring + ' fill="none" stroke="#8fd8ef" stroke-width="3"/>' +
+             '<circle cx="' + (hat ? 76 : 70) + '" cy="' + (hat ? 6 : 22) + '" r="4" fill="#fff" opacity=".8"/>';
     if (state.world === 3)
-      return '<circle cx="50" cy="46" r="40" fill="#eaf6ff" opacity=".3"/>' +
-             '<circle cx="50" cy="46" r="40" fill="none" stroke="#cfd6e6" stroke-width="4"/>' +
-             '<circle cx="14" cy="30" r="5" fill="#f0a92e"/>';
+      return ring + ' fill="#eaf6ff" opacity=".3"/>' +
+             ring + ' fill="none" stroke="#cfd6e6" stroke-width="4"/>' +
+             '<circle cx="' + (hat ? 6 : 14) + '" cy="' + (hat ? 22 : 30) + '" r="5" fill="#f0a92e"/>';
+    if (hat) return "";
     return '<path d="M68 22 q18 -3 20 -18 q-19 -2 -24 11 q-2 6 4 7Z" fill="#4f9c5e"/>' +
            '<path d="M68 22 q11 -7 18 -16" stroke="#3f7d4e" stroke-width="1.6" fill="none"/>';
   }
+
+  /* Pip's clothes, drawn on his 100x100 body. The top of his head is at y=16,
+     his eyes at y=42, his beak ends at y=57, and the "thinking" mouth sits at
+     y=66 — so neckwear goes below that, or it would cover his face. */
+  var WEAR_ART = {
+    cap:
+      '<path d="M29 27 a21 17 0 0 1 42 0Z" fill="#e0574a"/>' +
+      '<path d="M66 25 q17 -1 24 5 q-10 4 -26 1Z" fill="#c9432f"/>' +
+      '<path d="M50 10 L50 27" stroke="#c9432f" stroke-width="1.6"/>' +
+      '<circle cx="50" cy="10" r="2.8" fill="#c9432f"/>',
+    party:
+      '<polygon points="35,25 65,25 50,-12" fill="#b06be8"/>' +
+      '<path d="M39 15 L61 15 M43 4 L57 4" stroke="#ffd76b" stroke-width="3"/>' +
+      '<circle cx="50" cy="-12" r="5" fill="#ffd76b"/>',
+    toque:
+      '<path d="M28 27 q0 -27 22 -27 q22 0 22 27Z" fill="#d75c4c"/>' +
+      '<rect x="26" y="20" width="48" height="10" rx="5" fill="#fff3e3"/>' +
+      '<path d="M36 6 L36 18 M45 1 L45 18 M55 1 L55 18 M64 6 L64 18" stroke="#c0483a" stroke-width="2"/>' +
+      '<circle cx="50" cy="-3" r="7" fill="#fff3e3"/>',
+    flowers:
+      '<path d="M27 28 q23 -20 46 0" stroke="#4f9c5e" stroke-width="3.5" fill="none"/>' +
+      '<circle cx="30" cy="25" r="5" fill="#e86ba0"/><circle cx="39" cy="18" r="5" fill="#f0a92e"/>' +
+      '<circle cx="50" cy="15" r="5.5" fill="#b06be8"/><circle cx="61" cy="18" r="5" fill="#f0a92e"/>' +
+      '<circle cx="70" cy="25" r="5" fill="#e86ba0"/>' +
+      '<circle cx="30" cy="25" r="1.8" fill="#fff"/><circle cx="39" cy="18" r="1.8" fill="#fff"/>' +
+      '<circle cx="50" cy="15" r="2" fill="#fff"/><circle cx="61" cy="18" r="1.8" fill="#fff"/>' +
+      '<circle cx="70" cy="25" r="1.8" fill="#fff"/>',
+    wizard:
+      '<path d="M33 24 L50 -14 Q60 -20 66 -10 Q58 -12 56 -6 L67 24Z" fill="#4b3a8c"/>' +
+      '<ellipse cx="50" cy="25" rx="26" ry="5" fill="#3b2d70"/>' +
+      '<polygon points="49,4 51,9 56,9 52,12 54,17 49,14 44,17 46,12 42,9 47,9" fill="#ffd76b"/>' +
+      '<circle cx="58" cy="-1" r="1.8" fill="#ffd76b"/>',
+    tophat:
+      '<rect x="36" y="-10" width="28" height="32" rx="3" fill="#2b2724"/>' +
+      '<rect x="36" y="12" width="28" height="6" fill="#e0574a"/>' +
+      '<rect x="26" y="20" width="48" height="7" rx="3.5" fill="#2b2724"/>',
+    crown:
+      '<path d="M31 25 L31 3 L41 13 L50 -3 L59 13 L69 3 L69 25Z" fill="#f0a92e" stroke="#c98a1c" stroke-width="2" stroke-linejoin="round"/>' +
+      '<circle cx="40" cy="19" r="3" fill="#e0574a"/><circle cx="50" cy="18" r="3.4" fill="#3b7ea1"/>' +
+      '<circle cx="60" cy="19" r="3" fill="#3f9e6d"/>',
+    glasses:
+      '<circle cx="38" cy="42" r="10" fill="#fff" fill-opacity=".15" stroke="#2b2724" stroke-width="3"/>' +
+      '<circle cx="62" cy="42" r="10" fill="#fff" fill-opacity=".15" stroke="#2b2724" stroke-width="3"/>' +
+      '<path d="M48 41 q2 -3 4 0" stroke="#2b2724" stroke-width="3" fill="none"/>',
+    shades:
+      '<rect x="25" y="34" width="23" height="15" rx="7" fill="#2b2724"/>' +
+      '<rect x="52" y="34" width="23" height="15" rx="7" fill="#2b2724"/>' +
+      '<path d="M48 39 L52 39" stroke="#2b2724" stroke-width="3"/>' +
+      '<path d="M29 38 l6 0 M56 38 l6 0" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".7"/>',
+    bow:
+      '<polygon points="50,75 37,68 37,82" fill="#e0574a"/>' +
+      '<polygon points="50,75 63,68 63,82" fill="#e0574a"/>' +
+      '<circle cx="50" cy="75" r="4" fill="#c9432f"/>',
+    scarf:
+      '<rect x="24" y="70" width="52" height="11" rx="5.5" fill="#e86ba0"/>' +
+      '<rect x="58" y="75" width="11" height="19" rx="4" fill="#d9467f"/>' +
+      '<path d="M32 71 L32 80 M42 71 L42 80" stroke="#fff" stroke-width="2.4" opacity=".7"/>',
+    medal:
+      '<path d="M41 62 L48 78 M59 62 L52 78" stroke="#3b7ea1" stroke-width="5" stroke-linecap="round"/>' +
+      '<circle cx="50" cy="80" r="8" fill="#f0a92e" stroke="#c98a1c" stroke-width="2"/>' +
+      '<polygon points="50,75 51.6,78.6 55.4,78.8 52.4,81.2 53.4,85 50,82.8 46.6,85 47.6,81.2 44.6,78.8 48.4,78.6" fill="#fff3e3"/>'
+  };
 
   // ---------- the three worlds ----------
   /* Every scene below is drawn here in SVG — no image files, nothing to fetch,
@@ -575,7 +762,7 @@
       '<rect x="-1.6" y="-9" width="3.2" height="19" rx="1.6" fill="#4b3a2c"/>');
   }
 
-  function forestBanner() {
+  function forestBanner(extra) {
     return sceneSvg(
       '<defs><linearGradient id="fsky" x1="0" y1="0" x2="0" y2="1">' +
       '<stop offset="0" stop-color="#bde2f5"/><stop offset=".55" stop-color="#e4f3dc"/>' +
@@ -594,7 +781,7 @@
       fox(400, 250, 1) + owl(602, 250, 1) + bush(704, 252, .9) +
       flower(336, 250, "#e86ba0") + flower(352, 252, "#f0a92e") +
       flower(506, 248, "#b06be8") + flower(524, 250, "#e86ba0") + flower(678, 246, "#f0a92e") +
-      butterfly(304, 148, 1, "#e86ba0") + butterfly(474, 116, .8, "#b06be8"));
+      butterfly(304, 148, 1, "#e86ba0") + butterfly(474, 116, .8, "#b06be8") + (extra || ""));
   }
   /* The band is framed xMidYMax slice, so a wide window crops it from the top —
      roughly everything above y=55 can be gone. Hills and water may run off the
@@ -666,7 +853,7 @@
       '<circle cx="' + (x - 6) + '" cy="' + (y - 36) + '" r="3"/></g>';
   }
 
-  function oceanBanner() {
+  function oceanBanner(extra) {
     return sceneSvg(
       '<defs><linearGradient id="osea" x1="0" y1="0" x2="0" y2="1">' +
       '<stop offset="0" stop-color="#6fd0ec"/><stop offset=".55" stop-color="#2f9ccb"/>' +
@@ -688,7 +875,7 @@
       turtle(214, 152, 1) +
       fish(556, 108, 1, "#f2822f", "swim") + fish(646, 162, .75, "#f0a92e", "swim2") +
       fish(432, 186, .6, "#ffd76b", "swim") +
-      bubbles(252, 202, "float") + bubbles(500, 148, "float2") + bubbles(120, 174, "float"));
+      bubbles(252, 202, "float") + bubbles(500, 148, "float2") + bubbles(120, 174, "float") + (extra || ""));
   }
   function oceanGround() {
     return bandSvg(
@@ -738,7 +925,7 @@
       '<circle cx="28" cy="4" r="4" fill="#7fd3ef"/>');
   }
 
-  function spaceBanner() {
+  function spaceBanner(extra) {
     return sceneSvg(
       '<defs><linearGradient id="ssky" x1="0" y1="0" x2="0" y2="1">' +
       '<stop offset="0" stop-color="#1d1449"/><stop offset=".6" stop-color="#43277a"/>' +
@@ -756,7 +943,7 @@
       '<ellipse cx="404" cy="248" rx="34" ry="9" fill="#4d356e" opacity=".7"/>' +
       '<ellipse cx="694" cy="240" rx="22" ry="7" fill="#4d356e" opacity=".85"/>' +
       '<g transform="translate(566,234)"><path d="M0 0 L0 -36" stroke="#e7e2f2" stroke-width="3" stroke-linecap="round"/>' +
-      '<path d="M2 -36 l24 8 l-24 8Z" fill="#e0574a"/></g>');
+      '<path d="M2 -36 l24 8 l-24 8Z" fill="#e0574a"/></g>' + (extra || ""));
   }
   function spaceGround() {
     return bandSvg(
@@ -768,6 +955,179 @@
       '<ellipse cx="240" cy="148" rx="34" ry="9" fill="#4d356e"/>' +
       '<ellipse cx="700" cy="152" rx="42" ry="10" fill="#4d356e"/>' +
       '<ellipse cx="1044" cy="146" rx="28" ry="8" fill="#4d356e"/>');
+  }
+
+  // -- newcomers: animals that move in as a child's stars add up --
+  /* Each one has a spot of its own in its world's banner, picked so it
+     doesn't stand on anything already there. Same (x, y, scale) rule as
+     above: y is the ground under its feet. */
+  var CREATURE_ART = {
+    bunny: function () {
+      return alive("float2", 470, 251, .95,
+        '<ellipse cx="2" cy="-12" rx="15" ry="12" fill="#b9a593"/>' +
+        '<circle cx="16" cy="-14" r="5" fill="#fff"/>' +
+        '<ellipse cx="-15" cy="-46" rx="3.6" ry="11" transform="rotate(-8 -15 -46)" fill="#b9a593"/>' +
+        '<ellipse cx="-8" cy="-46" rx="3.6" ry="11" transform="rotate(10 -8 -46)" fill="#b9a593"/>' +
+        '<ellipse cx="-15" cy="-46" rx="1.6" ry="7" transform="rotate(-8 -15 -46)" fill="#f2a7b8"/>' +
+        '<ellipse cx="-8" cy="-46" rx="1.6" ry="7" transform="rotate(10 -8 -46)" fill="#f2a7b8"/>' +
+        '<circle cx="-11" cy="-28" r="10" fill="#b9a593"/>' +
+        '<circle cx="-15" cy="-30" r="1.9" fill="#2b2724"/><circle cx="-20" cy="-26" r="1.6" fill="#e86ba0"/>' +
+        '<ellipse cx="-6" cy="-1" rx="7" ry="3" fill="#a38f7d"/>');
+    },
+    hedgehog: function () {
+      return alive("float2", 562, 252, .95,
+        '<path d="M-14 -2 l2 -12 l5 6 l3 -13 l5 9 l4 -12 l4 11 l5 -9 l2 12 l5 -5 l-1 13Z" fill="#6b4a32"/>' +
+        '<path d="M-18 0 Q-19 -20 2 -21 Q22 -21 24 0Z" fill="#7a5a3f"/>' +
+        '<ellipse cx="-16" cy="-7" rx="10" ry="7" fill="#e7cba3"/>' +
+        '<circle cx="-26" cy="-7" r="2.4" fill="#2b2724"/><circle cx="-15" cy="-10" r="1.8" fill="#2b2724"/>' +
+        '<ellipse cx="-8" cy="0" rx="4" ry="2.4" fill="#5a4030"/><ellipse cx="12" cy="0" rx="4" ry="2.4" fill="#5a4030"/>');
+    },
+    deer: function () {
+      return '<g transform="translate(528,214) scale(.62)">' +
+        '<rect x="-12" y="-18" width="4" height="18" rx="2" fill="#9a6232"/><rect x="-4" y="-18" width="4" height="18" rx="2" fill="#9a6232"/>' +
+        '<rect x="8" y="-18" width="4" height="18" rx="2" fill="#9a6232"/><rect x="15" y="-18" width="4" height="18" rx="2" fill="#9a6232"/>' +
+        '<ellipse cx="3" cy="-24" rx="19" ry="10" fill="#b7793f"/>' +
+        '<circle cx="-2" cy="-27" r="1.6" fill="#fff3e3"/><circle cx="6" cy="-29" r="1.6" fill="#fff3e3"/><circle cx="12" cy="-25" r="1.6" fill="#fff3e3"/>' +
+        '<path d="M-12 -28 L-18 -42 L-10 -44 L-6 -30Z" fill="#b7793f"/>' +
+        '<ellipse cx="-18" cy="-46" rx="9" ry="7" fill="#b7793f"/>' +
+        '<ellipse cx="-25" cy="-44" rx="4" ry="3" fill="#e7cba3"/>' +
+        '<ellipse cx="-13" cy="-54" rx="3" ry="6" transform="rotate(25 -13 -54)" fill="#9a6232"/>' +
+        '<circle cx="-19" cy="-48" r="1.6" fill="#2b2724"/><circle cx="-28" cy="-44" r="1.4" fill="#2b2724"/>' +
+        '<ellipse cx="22" cy="-30" rx="3" ry="4" fill="#fff3e3"/></g>';
+    },
+    snail: function () {
+      return alive("float2", 162, 257, .9,
+        '<path d="M-22 0 Q-22 -6 -14 -6 L14 -6 Q20 -6 20 0Z" fill="#c9d68a"/>' +
+        '<path d="M-16 -6 L-19 -19 M-12 -6 L-12 -19" stroke="#c9d68a" stroke-width="2.6" stroke-linecap="round"/>' +
+        '<circle cx="-19" cy="-20" r="2.6" fill="#2b2724"/><circle cx="-12" cy="-20" r="2.6" fill="#2b2724"/>' +
+        '<circle cx="3" cy="-15" r="12" fill="#e8a33c"/>' +
+        '<path d="M3 -15 m-1 0 a2 2 0 1 1 3 2 a5 5 0 1 1 -7 -5 a8 8 0 1 1 3 13" stroke="#b8731a" stroke-width="2.2" fill="none"/>');
+    },
+    bluebird: function () {
+      return alive("float", 238, 132, 1,
+        '<path d="M10 -2 L22 -8 L20 4Z" fill="#3b6fc2"/>' +
+        '<ellipse cx="0" cy="0" rx="12" ry="8" fill="#4f8fd6"/>' +
+        '<ellipse cx="-2" cy="3" rx="7" ry="4" fill="#f2b36b"/>' +
+        '<path d="M-2 -3 q6 -14 14 -6 q-6 2 -14 6Z" fill="#3b6fc2"/>' +
+        '<polygon points="-12,-2 -18,0 -12,2" fill="#f0a92e"/>' +
+        '<circle cx="-7" cy="-3" r="1.6" fill="#2b2724"/>');
+    },
+    jelly: function () {
+      return alive("float2", 112, 112, .85,
+        '<path d="M-12 0 q-4 10 0 18 q4 8 0 16 M-4 0 q-4 10 0 20 q4 8 0 14 M4 0 q4 10 0 20 q-4 8 0 14 M12 0 q4 10 0 18 q-4 8 0 16" stroke="#f2b8e6" stroke-width="2.6" fill="none" stroke-linecap="round"/>' +
+        '<path d="M-19 1 a19 18 0 0 1 38 0 q-4 4 -9.5 0 q-4.75 4 -9.5 0 q-4.75 4 -9.5 0 q-5.5 4 -9.5 0Z" fill="#e89ad9"/>' +
+        '<circle cx="-6" cy="-6" r="2.2" fill="#2b2724"/><circle cx="6" cy="-6" r="2.2" fill="#2b2724"/>' +
+        '<path d="M-3 -1 q3 3 6 0" stroke="#2b2724" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
+        '<ellipse cx="-8" cy="-12" rx="4" ry="2.4" fill="#fff" opacity=".5"/>');
+    },
+    octopus: function () {
+      return alive("float", 404, 240, .95,
+        '<g stroke="#9a52d4" stroke-width="6" fill="none" stroke-linecap="round">' +
+        '<path d="M-12 -12 q-14 6 -18 12"/><path d="M-6 -10 q-6 8 -8 12"/><path d="M0 -10 q0 8 0 12"/>' +
+        '<path d="M6 -10 q6 8 8 12"/><path d="M12 -12 q14 6 18 12"/></g>' +
+        '<ellipse cx="0" cy="-26" rx="17" ry="19" fill="#b06be8"/>' +
+        '<circle cx="-6" cy="-26" r="4.4" fill="#fff"/><circle cx="6" cy="-26" r="4.4" fill="#fff"/>' +
+        '<circle cx="-6" cy="-25" r="2.1" fill="#2b2724"/><circle cx="6" cy="-25" r="2.1" fill="#2b2724"/>' +
+        '<path d="M-4 -17 q4 3 8 0" stroke="#5f2f8a" stroke-width="2" fill="none" stroke-linecap="round"/>' +
+        '<circle cx="-9" cy="-36" r="2.4" fill="#c99af0"/><circle cx="5" cy="-40" r="1.8" fill="#c99af0"/>');
+    },
+    seahorse: function () {
+      return alive("float2", 778, 196, .8,
+        '<path d="M2 -12 q10 8 2 18 q-8 6 -10 -2 q-1 -5 4 -5" stroke="#f0a92e" stroke-width="6" fill="none" stroke-linecap="round"/>' +
+        '<ellipse cx="2" cy="-24" rx="8" ry="13" fill="#f0a92e"/>' +
+        '<path d="M9 -30 q6 4 4 12" stroke="#e8823c" stroke-width="4" fill="none" stroke-linecap="round"/>' +
+        '<circle cx="-1" cy="-40" r="7.5" fill="#f0a92e"/>' +
+        '<rect x="-15" y="-42" width="10" height="5" rx="2.5" fill="#f0a92e"/>' +
+        '<path d="M-2 -47 l2 -5 l2 5" fill="#e8823c"/>' +
+        '<circle cx="1" cy="-41" r="1.8" fill="#2b2724"/>');
+    },
+    puffer: function () {
+      return alive("swim2", 726, 112, .85,
+        '<g fill="#e8a33c">' +
+        '<polygon points="0,-22 3,-16 -3,-16"/><polygon points="0,22 3,16 -3,16"/>' +
+        '<polygon points="-16,-16 -9,-14 -14,-9"/><polygon points="16,-16 9,-14 14,-9"/>' +
+        '<polygon points="-16,16 -9,14 -14,9"/><polygon points="16,16 9,14 14,9"/></g>' +
+        '<path d="M16 0 L26 -7 L26 7Z" fill="#e8a33c"/>' +
+        '<circle cx="0" cy="0" r="17" fill="#ffd76b"/>' +
+        '<ellipse cx="2" cy="8" rx="11" ry="6" fill="#fff3d6"/>' +
+        '<circle cx="-7" cy="-4" r="4" fill="#fff"/><circle cx="-8" cy="-4" r="2.1" fill="#2b2724"/>' +
+        '<circle cx="-14" cy="4" r="2.4" fill="none" stroke="#b8731a" stroke-width="1.8"/>');
+    },
+    dolphin: function () {
+      return alive("swim", 392, 104, .85,
+        '<path d="M26 -2 L40 -12 L36 0 L40 12Z" fill="#6f98bb"/>' +
+        '<path d="M-2 -14 q8 -12 14 -12 q-2 6 0 12Z" fill="#6f98bb"/>' +
+        '<ellipse cx="0" cy="0" rx="30" ry="12" fill="#8bb3d1"/>' +
+        '<ellipse cx="-30" cy="3" rx="10" ry="4" fill="#8bb3d1"/>' +
+        '<ellipse cx="-4" cy="5" rx="20" ry="5" fill="#dceaf2"/>' +
+        '<path d="M-4 10 q4 8 10 6" stroke="#6f98bb" stroke-width="4" fill="none" stroke-linecap="round"/>' +
+        '<circle cx="-20" cy="-3" r="2.2" fill="#2b2724"/>' +
+        '<path d="M-38 5 q6 3 12 1" stroke="#5f84a6" stroke-width="1.6" fill="none"/>');
+    },
+    alien: function () {
+      return alive("float", 336, 226, .95,
+        '<ellipse cx="-6" cy="-2" rx="5" ry="3" fill="#6cc068"/><ellipse cx="6" cy="-2" rx="5" ry="3" fill="#6cc068"/>' +
+        '<ellipse cx="0" cy="-14" rx="10" ry="12" fill="#8ed98a"/>' +
+        '<path d="M-9 -16 l-8 -6 M9 -16 l8 -6" stroke="#8ed98a" stroke-width="4" stroke-linecap="round"/>' +
+        '<path d="M-5 -42 l-4 -9 M5 -42 l4 -9" stroke="#8ed98a" stroke-width="2.4" stroke-linecap="round"/>' +
+        '<circle cx="-9" cy="-52" r="3" fill="#ffd76b"/><circle cx="9" cy="-52" r="3" fill="#ffd76b"/>' +
+        '<circle cx="0" cy="-33" r="12" fill="#8ed98a"/>' +
+        '<circle cx="0" cy="-35" r="6" fill="#fff"/><circle cx="1" cy="-35" r="3" fill="#2b2724"/>' +
+        '<path d="M-4 -27 q4 3 8 0" stroke="#3f7d4e" stroke-width="2" fill="none" stroke-linecap="round"/>');
+    },
+    astronaut: function () {
+      return alive("float2", 378, 128, .85,
+        '<path d="M-14 6 q-8 10 -18 8" stroke="#e7e2f2" stroke-width="2" fill="none" stroke-dasharray="3 3"/>' +
+        '<rect x="-14" y="-12" width="28" height="26" rx="8" fill="#cfd6e6"/>' +
+        '<rect x="-12" y="-10" width="24" height="26" rx="9" fill="#f4f2f8"/>' +
+        '<rect x="-21" y="-8" width="9" height="16" rx="4.5" transform="rotate(20 -16 0)" fill="#f4f2f8"/>' +
+        '<rect x="12" y="-10" width="9" height="16" rx="4.5" transform="rotate(-30 16 -2)" fill="#f4f2f8"/>' +
+        '<rect x="-10" y="12" width="9" height="14" rx="4.5" fill="#f4f2f8"/><rect x="1" y="12" width="9" height="14" rx="4.5" fill="#f4f2f8"/>' +
+        '<rect x="-6" y="-2" width="12" height="8" rx="2" fill="#e0574a"/>' +
+        '<circle cx="0" cy="-22" r="14" fill="#f4f2f8"/>' +
+        '<ellipse cx="0" cy="-22" rx="10" ry="8" fill="#43277a"/>' +
+        '<ellipse cx="-4" cy="-25" rx="3.6" ry="2.2" fill="#7fd3ef" opacity=".8"/>');
+    },
+    moon: function () {
+      return alive("float2", 566, 92, 1,
+        '<circle cx="0" cy="0" r="17" fill="#f4ecc8"/>' +
+        '<circle cx="7" cy="-8" r="3.4" fill="#e3d8aa"/><circle cx="-9" cy="7" r="2.6" fill="#e3d8aa"/><circle cx="9" cy="8" r="2" fill="#e3d8aa"/>' +
+        '<path d="M-8 -2 q3 2 6 0 M2 -2 q3 2 6 0" stroke="#8a7d55" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
+        '<path d="M-3 5 q3 2 6 0" stroke="#8a7d55" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
+        '<circle cx="-11" cy="3" r="2.4" fill="#f2b8a8" opacity=".7"/><circle cx="11" cy="3" r="2.4" fill="#f2b8a8" opacity=".7"/>' +
+        '<text x="22" y="-14" font-size="11" font-weight="700" fill="#e7e2f2">z</text>' +
+        '<text x="29" y="-23" font-size="8" font-weight="700" fill="#e7e2f2">z</text>');
+    },
+    rover: function () {
+      return '<g transform="translate(762,228) scale(.9)">' +
+        '<path d="M-4 -22 L-4 -34" stroke="#b9c2d6" stroke-width="2.4"/>' +
+        '<path d="M-12 -38 a8 6 0 0 0 16 0Z" fill="#b9c2d6"/>' +
+        '<rect x="-22" y="-22" width="40" height="14" rx="4" fill="#cfd6e6"/>' +
+        '<rect x="10" y="-30" width="12" height="9" rx="3" fill="#b9c2d6"/>' +
+        '<circle cx="14" cy="-26" r="2.4" fill="#7fd3ef"/><circle cx="19" cy="-26" r="2.4" fill="#7fd3ef"/>' +
+        '<rect x="-18" y="-19" width="16" height="7" rx="1.5" fill="#3b6fc2"/>' +
+        '<circle cx="-14" cy="-4" r="6" fill="#4d356e"/><circle cx="0" cy="-4" r="6" fill="#4d356e"/><circle cx="14" cy="-4" r="6" fill="#4d356e"/>' +
+        '<circle cx="-14" cy="-4" r="2" fill="#b9c2d6"/><circle cx="0" cy="-4" r="2" fill="#b9c2d6"/><circle cx="14" cy="-4" r="2" fill="#b9c2d6"/></g>';
+    },
+    starpal: function () {
+      return alive("float", 186, 182, .9,
+        '<polygon points="0,-20 6,-7 20,-6 9,3 13,17 0,9 -13,17 -9,3 -20,-6 -6,-7" fill="#ffd76b" stroke="#f0a92e" stroke-width="2.4" stroke-linejoin="round"/>' +
+        '<circle cx="-4" cy="-3" r="1.8" fill="#2b2724"/><circle cx="4" cy="-3" r="1.8" fill="#2b2724"/>' +
+        '<path d="M-3 2 q3 3 6 0" stroke="#2b2724" stroke-width="1.6" fill="none" stroke-linecap="round"/>');
+    }
+  };
+
+  /* Where each newcomer stands, so a small picture of just that one can be
+     drawn for the "New!" card. Matches the spots used above. */
+  var CREATURE_SPOT = {
+    bunny:[470,251], hedgehog:[562,252], deer:[528,214], snail:[162,257], bluebird:[238,132],
+    jelly:[112,112], octopus:[404,240], seahorse:[778,196], puffer:[726,112], dolphin:[392,104],
+    alien:[336,226], astronaut:[378,128], moon:[566,92], rover:[762,228], starpal:[186,182]
+  };
+
+  function newcomers(w, stars) {
+    return CREATURES.filter(function (c) { return c.world === w && stars >= c.at; })
+      .map(function (c) { return CREATURE_ART[c.id](); }).join("");
   }
 
   var SCENES = {
@@ -812,10 +1172,14 @@
     var w = state.world;
     document.body.classList.remove("w-forest", "w-ocean", "w-space");
     document.body.classList.add(WORLDS[w].css);
-    if (painted === w) return;
-    painted = w;
+    /* The animals that have moved in belong to the reader, so a new reader
+       or a new animal also means a repaint. */
+    var extra = state.who ? newcomers(w, myStars()) : "";
+    var key = w + "|" + extra.length;
+    if (painted === key) return;
+    painted = key;
     $("ground").innerHTML = SCENES[w].ground();
-    $("worldScene").innerHTML = SCENES[w].banner();
+    $("worldScene").innerHTML = SCENES[w].banner(extra);
   }
 
   // ---------- storage ----------
@@ -839,6 +1203,103 @@
   function myStars() {
     var s = loadAll().students[state.who];
     return s ? s.stars : 0;
+  }
+
+  // ---------- what the stars have unlocked ----------
+  function outfitById(id) {
+    for (var i = 0; i < OUTFITS.length; i++) if (OUTFITS[i].id === id) return OUTFITS[i];
+    return null;
+  }
+
+  /* What Pip is wearing for the reader at this Chromebook. Only things they
+     have actually unlocked here are drawn — the choice is saved on the device,
+     the stars that pay for it may not have reached a new one yet. */
+  function worn() {
+    if (!state.who) return {};
+    var s = loadAll().students[state.who], stars = s ? s.stars : 0, out = {};
+    var w = (s && s.outfit) || {};
+    ["head", "face", "neck"].forEach(function (slot) {
+      var o = outfitById(w[slot]);
+      if (o && o.slot === slot && stars >= o.at) out[slot] = o.id;
+    });
+    return out;
+  }
+  function setWorn(slot, id) {
+    var all = loadAll(), s = all.students[state.who];
+    if (!s) return;
+    s.outfit = s.outfit || {};
+    s.outfit[slot] = id || null;
+    saveAll(all);
+  }
+
+  /* Everything on the stars ladder, smallest first. */
+  function ladder() {
+    return OUTFITS.map(function (o) { return { kind:"outfit", item:o, at:o.at }; })
+      .concat(CREATURES.map(function (c) { return { kind:"creature", item:c, at:c.at }; }))
+      .sort(function (a, b) { return a.at - b.at; });
+  }
+  function nextSurprise(stars) {
+    var l = ladder();
+    for (var i = 0; i < l.length; i++) if (l[i].at > stars) return l[i].at;
+    return 0;
+  }
+  function nextLine(stars) {
+    var n = nextSurprise(stars);
+    if (!n) return "You've unlocked every surprise!";
+    var more = n - stars;
+    return more + " more star" + (more === 1 ? "" : "s") + " until the next surprise.";
+  }
+
+  /* Stars earned on one week — what its sticker is for. Worked out from the
+     rounds, so a backup merged on the progress page brings stickers with it. */
+  function weekStars(s, week) {
+    return (s && s.rounds || []).reduce(function (t, r) {
+      return t + (Number(r.w) === week ? (Number(r.s) || 0) : 0);
+    }, 0);
+  }
+  /* Once earned, a sticker is also written down, so it stays put after old
+     rounds are trimmed off the end of a long year. */
+  function hasSticker(s, week) {
+    return !!(s && ((s.stickers && s.stickers[week]) || weekStars(s, week) >= STICKER_STARS));
+  }
+
+  var STICKER_COLOURS = ["#d9467f","#e06a1f","#2f8a5c","#1f7fb0","#8f4fd0","#c9432f","#b8731a","#3b6fc2"];
+
+  function stickerSvg(week, got, have) {
+    if (!got) {
+      return '<svg viewBox="0 0 120 120" aria-hidden="true">' +
+        '<circle cx="60" cy="60" r="50" fill="#fff" fill-opacity=".55" stroke="#cdbfae" stroke-width="3" stroke-dasharray="7 6"/>' +
+        '<text x="60" y="72" text-anchor="middle" font-size="34" font-weight="700" fill="#cdbfae">' + week + '</text></svg>';
+    }
+    var c = STICKER_COLOURS[week % STICKER_COLOURS.length];
+    var tilt = ((week * 37) % 13) - 6;
+    var d = "", n = 14, i, a, r;
+    for (i = 0; i < n * 2; i++) {
+      a = Math.PI * i / n - Math.PI / 2; r = i % 2 ? 49 : 55;
+      d += (i ? "L" : "M") + (60 + r * Math.cos(a)).toFixed(1) + " " + (60 + r * Math.sin(a)).toFixed(1);
+    }
+    var lines = String(STICKER_TEXT[week] || ("Week " + week)).split("|");
+    var longest = Math.max.apply(null, lines.map(function (l) { return l.length; }));
+    var fs = longest <= 3 ? 32 : longest <= 5 ? 24 : longest <= 7 ? 19 : 15;
+    var lh = fs * 1.08, top = 60 - (lines.length - 1) * lh / 2 + fs * .35;
+    var text = lines.map(function (l, k) {
+      return '<text x="60" y="' + (top + k * lh).toFixed(1) + '" text-anchor="middle" font-size="' + fs +
+             '" font-weight="800" fill="#fff">' + escHtml(l) + '</text>';
+    }).join("");
+    return '<svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(' + tilt + ' 60 60)">' +
+      '<path d="' + d + 'Z" fill="' + c + '" stroke="#fff" stroke-width="7" stroke-linejoin="round"/>' +
+      '<circle cx="60" cy="60" r="39" fill="#fff" fill-opacity=".16"/>' +
+      '<path d="M32 40 q10 -14 26 -16" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" opacity=".45"/>' +
+      text + '</g></svg>';
+  }
+
+  /* A small picture of one newcomer standing in its own world, for the card
+     that says it has arrived. */
+  function creatureSvg(c) {
+    var p = CREATURE_SPOT[c.id], sky = { 1:"#d9eef7", 2:"#3aa8d4", 3:"#43277a" }[c.world];
+    return '<svg viewBox="' + (p[0] - 50) + ' ' + (p[1] - 72) + ' 100 84" aria-hidden="true">' +
+      '<rect x="' + (p[0] - 50) + '" y="' + (p[1] - 72) + '" width="100" height="84" fill="' + sky + '"/>' +
+      CREATURE_ART[c.id]() + '</svg>';
   }
 
   // ---------- sending rounds to the teacher's Sheet (optional) ----------
@@ -1557,6 +2018,7 @@
       : "Pick something to practise, " + state.who + "!";
     var st = myStars();
     $("homeStars").textContent = st ? "★ " + st + " star" + (st === 1 ? "" : "s") + " so far" : "";
+    $("homeNext").textContent = nextLine(st);
     $("worldName").textContent = WORLDS[state.world].name;
 
     var tabs = $("worldTabs"); tabs.innerHTML = "";
@@ -2149,8 +2611,12 @@
                   d: new Date().toISOString().slice(0,10), w: state.week,
                   a: state.activity, r: state.right, t: total, s: stars,
                   l: state.level, tricky: state.tricky.slice(0,20) };
+    var before = myStars();
+    var hadSticker = hasSticker(loadAll().students[state.who], state.week);
     record(round);      // this device, always
     queueRound(round);  // the teacher's Sheet, if one is set up
+    var after = myStars();
+    showNewThings(before, after, hadSticker);
 
     $("pipDone").innerHTML = pip(stars >= 2 ? "cheer" : "think");
     $("doneMsg").textContent =
@@ -2166,6 +2632,122 @@
         state.tricky.map(function (w) { return "<li>"+w+"</li>"; }).join("") + "</ul></div>"
       : "";
     show("s-done");
+  }
+
+  /* Anything this round unlocked gets its own card on the score screen, with a
+     button straight to it. The cards sit above "Keep going", which stays the
+     big button — the next round is still the main event. */
+  function showNewThings(before, after, hadSticker) {
+    var cards = [];
+    ladder().forEach(function (step) {
+      if (step.at <= before || step.at > after) return;
+      if (step.kind === "outfit") {
+        var wear = {}; wear[step.item.slot] = step.item.id;
+        cards.push({ pic: pip("cheer", wear), text: "You unlocked " + step.item.name + " for Pip!",
+                     btn: "Try it on", go: function () { openWardrobe(); } });
+      } else {
+        var c = step.item;
+        cards.push({ pic: creatureSvg(c),
+                     text: c.name + " came to live in " + { 1:"the Forest", 2:"the Ocean", 3:"Deep Space" }[c.world] + "!",
+                     btn: "Go see", go: function () { state.world = c.world; state.week = null; goHome(); } });
+      }
+    });
+
+    var s = loadAll().students[state.who], wk = state.week;
+    if (!hadSticker && hasSticker(s, wk)) {
+      var all = loadAll();
+      all.students[state.who].stickers = all.students[state.who].stickers || {};
+      all.students[state.who].stickers[wk] = 1;
+      saveAll(all);
+      cards.push({ pic: stickerSvg(wk, true), text: "You earned the Week " + wk + " sticker!",
+                   btn: "Open sticker book", go: function () { openBook(weekByNum(wk).term); } });
+    }
+
+    var box = $("newBox"); box.innerHTML = "";
+    cards.forEach(function (c) {
+      var d = document.createElement("div");
+      d.className = "newthing";
+      d.innerHTML = '<div class="newpic">' + c.pic + '</div><div><p class="newhead">New!</p><p>' +
+                    escHtml(c.text) + '</p><button class="btn">' + c.btn + '</button></div>';
+      d.querySelector("button").addEventListener("click", c.go);
+      box.appendChild(d);
+    });
+    $("doneNext").textContent = "★ " + after + " stars. " + nextLine(after);
+  }
+
+  // ---------- Pip's wardrobe ----------
+  var SLOT_NAMES = { head:"Hats", face:"Glasses", neck:"Round the neck" };
+
+  function openWardrobe() {
+    cancelPending(); show("s-wardrobe"); applyWorld(); buildWardrobe();
+  }
+  function buildWardrobe() {
+    var stars = myStars(), now = worn();
+    $("pipBig").innerHTML = pip("cheer", now, "big");
+    var box = $("closet"); box.innerHTML = "";
+    ["head", "face", "neck"].forEach(function (slot) {
+      var h = document.createElement("p");
+      h.className = "strand"; h.textContent = SLOT_NAMES[slot];
+      box.appendChild(h);
+      var grid = document.createElement("div");
+      grid.className = "closet";
+      OUTFITS.filter(function (o) { return o.slot === slot; })
+        .sort(function (a, b) { return a.at - b.at; })
+        .forEach(function (o) {
+          var open = stars >= o.at, on = now[slot] === o.id;
+          var wear = {}; wear[slot] = o.id;
+          var b = document.createElement("button");
+          b.className = "btn outfit" + (on ? " on" : "");
+          b.disabled = !open;
+          b.innerHTML = pip("hi", wear) + '<span>' + (open ? cap(o.name) : "★ " + o.at) + '</span>';
+          b.addEventListener("click", function () {
+            setWorn(slot, on ? null : o.id);   // tap again to take it off
+            $("wardMsg").textContent = on ? "Okay, I'll take it off." : "I love " + o.name.replace(/^an? /, "my ") + "!";
+            buildWardrobe();
+          });
+          grid.appendChild(b);
+        });
+      box.appendChild(grid);
+    });
+  }
+  function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+
+  // ---------- the sticker book ----------
+  /* One page per world, one place on it for every week that has something
+     to practise. A place shows how close its sticker is until it's earned. */
+  var bookTerm = 1;
+  function openBook(term) {
+    cancelPending();
+    bookTerm = term || WORLDS[state.world].term;
+    show("s-book"); buildBook();
+  }
+  function buildBook() {
+    var s = loadAll().students[state.who], got = 0;
+    window.SEQUENCE.forEach(function (w) { if (hasSticker(s, w.week)) got++; });
+    $("bookTitle").textContent = state.who + "'s sticker book";
+    $("bookSub").textContent = got
+      ? "You have " + got + " sticker" + (got === 1 ? "" : "s") + ". Get " + STICKER_STARS + " stars on a week to earn its sticker."
+      : "Get " + STICKER_STARS + " stars on a week to earn its sticker.";
+
+    var tabs = $("bookTabs"); tabs.innerHTML = "";
+    [1,2,3].forEach(function (i) {
+      var b = document.createElement("button");
+      b.className = "wcard w" + i + (WORLDS[i].term === bookTerm ? " on" : "");
+      b.innerHTML = ICONS[i] + '<span class="wname">' + WORLDS[i].short + '</span>';
+      b.addEventListener("click", function () { bookTerm = WORLDS[i].term; buildBook(); });
+      tabs.appendChild(b);
+    });
+
+    var page = $("bookPage"); page.innerHTML = "";
+    window.SEQUENCE.filter(function (w) { return w.term === bookTerm; }).forEach(function (w) {
+      if (!(w.patterns.length || w.morphology.length || hasGrammar(w))) return;
+      var has = hasSticker(s, w.week), n = Math.min(weekStars(s, w.week), STICKER_STARS);
+      var d = document.createElement("div");
+      d.className = "slot" + (has ? " got" : "");
+      d.innerHTML = stickerSvg(w.week, has) +
+        (has ? "Week " + w.week : "Week " + w.week + "<br>★ " + n + " of " + STICKER_STARS);
+      page.appendChild(d);
+    });
   }
 
   /* Interleaved on purpose: listening, sorting, building. Two activities of
@@ -2194,7 +2776,7 @@
   }
 
   function show(id) {
-    ["s-who","s-home","s-play","s-done"].forEach(function (s) {
+    ["s-who","s-home","s-play","s-done","s-wardrobe","s-book"].forEach(function (s) {
       $(s).classList.toggle("hidden", s !== id);
     });
     /* Mid-round the scenery fades back. The world is a reward and a place to
@@ -2208,6 +2790,10 @@
   $("quit").addEventListener("click", goHome);
   $("keepGoing").addEventListener("click", keepGoing);
   $("pickOther").addEventListener("click", goHome);
+  $("toWardrobe").addEventListener("click", openWardrobe);
+  $("toBook").addEventListener("click", function () { openBook(); });
+  $("wardBack").addEventListener("click", goHome);
+  $("bookBack").addEventListener("click", goHome);
   $("switchUser").addEventListener("click", function () { state.who = null; show("s-who"); buildWho(); });
 
   /* Anything stranded by bad wifi last time goes out as soon as we load. */
