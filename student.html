@@ -1929,11 +1929,16 @@
     applyWorld();
     $("pipWho").innerHTML = pip("hi");
 
-    /* Two sources, one list: the class list typed into the Sheet, and anyone
-       who has already worked on this machine. The Sheet's spelling wins, so
-       a child who typed their own name yesterday doesn't appear twice. */
+    /* With a class list (from the link or the Sheet), that list is the whole
+       picker: a child who has left the class drops off every Chromebook as
+       soon as the teacher hands out a link without them. Their stars stay
+       saved here, hidden, and come back if their name returns to the list
+       or they type it under "My name isn't here".
+       With no class list at all, the picker falls back to anyone who has
+       already worked on this machine. */
     var all = loadAll(), seen = {}, names = [];
-    rosterNames().concat(Object.keys(all.students)).forEach(function (n) {
+    var roster = rosterNames();
+    (roster.length ? roster : Object.keys(all.students)).forEach(function (n) {
       var k = nameKey(n);
       if (!k || seen[k]) return;
       seen[k] = true;
